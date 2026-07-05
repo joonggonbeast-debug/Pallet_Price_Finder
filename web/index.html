@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>품목 현지가격 탐색 — 5 에이전트 하네스</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#181b22; --panel2:#1f232c; --line:#2b303b;
+    --text:#e6e9ef; --muted:#9aa3b2; --accent:#6ea8fe;
+    --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
+    --c0:#6ea8fe; --c1:#6ea8fe; --c2:#c084fc; --c3:#34d399; --c4:#fbbf24; --c5:#f472b6;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Segoe UI","Malgun Gothic",system-ui,sans-serif;line-height:1.6;}
+  .top{padding:18px 24px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;}
+  h1{font-size:20px;margin:0 0 2px;}
+  .sub{color:var(--muted);font-size:13px;}
+  .gear{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:9px;padding:9px 14px;font-size:13px;cursor:pointer;white-space:nowrap;}
+
+  /* 품목 탭 */
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;padding:14px 24px 0;align-items:center;}
+  .tab{background:var(--panel2);border:1px solid var(--line);color:var(--muted);
+    border-radius:10px 10px 0 0;padding:9px 16px;font-size:14px;cursor:pointer;border-bottom:none;}
+  .tab.active{background:var(--panel);color:var(--text);font-weight:700;
+    box-shadow:inset 0 2px 0 var(--accent);}
+  .tab.add{border-radius:10px;border-style:dashed;}
+
+  /* 네비게이션 */
+  .nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+    padding:12px 16px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;position:sticky;top:10px;z-index:10;margin:0 24px;}
+  .nav .arrow{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    width:38px;height:38px;border-radius:9px;font-size:18px;cursor:pointer;display:grid;place-items:center;}
+  .nav .arrow:disabled{opacity:.35;cursor:not-allowed;}
+  .chip{display:flex;align-items:center;gap:7px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:9px;padding:7px 11px;cursor:pointer;
+    font-size:13px;color:var(--muted);transition:all .15s;white-space:nowrap;}
+  .chip .ico{font-size:15px;}
+  .chip .no{width:20px;height:20px;border-radius:50%;background:var(--line);
+    color:var(--text);display:grid;place-items:center;font-size:12px;font-weight:700;}
+  .chip.locked{opacity:.4;cursor:not-allowed;}
+  .chip.active{color:var(--text);border-color:var(--ac);box-shadow:0 0 0 1px var(--ac);}
+  .chip.active .no{background:var(--ac);color:#0b1220;}
+  .chip.done .no{background:var(--ok);color:#0b1220;}
+
+  .stage{padding:18px 24px 60px;max-width:1000px;margin:0 auto;}
+  .screen{display:block;animation:fade .25s;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:18px 20px;border-top:3px solid var(--ac);}
+  .htitle{display:flex;align-items:center;gap:12px;margin-bottom:6px;}
+  .htitle .num{width:34px;height:34px;border-radius:9px;background:var(--ac);color:#0b1220;
+    display:grid;place-items:center;font-weight:800;font-size:16px;flex:none;}
+  .htitle .t{font-size:17px;font-weight:700;}
+  .htitle .r{font-size:12.5px;color:var(--muted);}
+  .think{font-size:13px;color:var(--muted);font-style:italic;
+    background:var(--panel2);border:1px solid var(--line);border-radius:9px;
+    padding:9px 12px;margin:10px 0 16px;}
+  .think b{color:var(--text);font-style:normal;}
+  .io{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  @media(max-width:760px){.io{grid-template-columns:1fr;}}
+  .io h4{margin:0 0 6px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);}
+  pre{background:var(--panel2);border:1px solid var(--line);border-radius:9px;
+    padding:11px 13px;margin:0;font-size:12.5px;white-space:pre-wrap;word-break:break-word;
+    color:#cfd6e4;font-family:Consolas,"D2Coding",monospace;max-height:520px;overflow:auto;}
+
+  .form{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;}
+  @media(max-width:760px){.form{grid-template-columns:1fr;}}
+  .field{display:flex;flex-direction:column;gap:5px;}
+  .field label{font-size:12.5px;color:var(--muted);}
+  .field input,.field select{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:9px;padding:10px 12px;font-size:14px;font-family:inherit;}
+  .field input:focus,.field select:focus{outline:1px solid var(--accent);}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .full{grid-column:1/-1;}
+  .runbtn{background:var(--accent);color:#0b1220;border:none;font-weight:800;
+    border-radius:10px;padding:13px 22px;font-size:15px;cursor:pointer;font-family:inherit;}
+  .runbtn:disabled{opacity:.5;cursor:not-allowed;}
+  .hint{font-size:12px;color:var(--muted);}
+
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);}
+  th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;}
+  td a{color:var(--accent);text-decoration:none;}
+  td a:hover{text-decoration:underline;}
+  .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;}
+  .badge.ok{background:rgba(74,222,128,.15);color:var(--ok);}
+  .badge.no{background:rgba(248,113,113,.15);color:var(--bad);}
+  .reasons{color:var(--bad);font-size:11.5px;}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px;}
+  .kv .k{color:var(--muted);}
+
+  .pager{display:flex;justify-content:space-between;margin-top:18px;gap:10px;}
+  .pager button{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:10px;padding:11px 18px;font-size:14px;cursor:pointer;font-family:inherit;}
+  .pager button:disabled{opacity:.35;cursor:not-allowed;}
+  .err{background:rgba(248,113,113,.12);border:1px solid var(--bad);color:#fecaca;
+    border-radius:10px;padding:12px 14px;margin-top:12px;font-size:13px;}
+
+  /* 관리 모달 */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:50;
+    padding:30px 16px;overflow:auto;}
+  .modal.show{display:block;}
+  .modalbox{max-width:680px;margin:0 auto;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:20px 22px;}
+  .mhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+  .mhead h2{font-size:17px;margin:0;}
+  .mhead .x{background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;}
+  .msec{border-top:1px solid var(--line);padding-top:14px;margin-top:14px;}
+  .msec h3{font-size:14px;margin:0 0 10px;}
+  .sitelist{display:flex;flex-direction:column;gap:6px;margin-bottom:10px;}
+  .siterow{display:flex;align-items:center;gap:8px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;}
+  .siterow .dom{flex:1;}
+  .siterow .tag{font-size:11px;color:var(--muted);}
+  .mini{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:7px;padding:7px 9px;font-size:13px;font-family:inherit;}
+  .delbtn{background:rgba(248,113,113,.12);border:1px solid var(--bad);color:#fecaca;
+    border-radius:7px;padding:5px 9px;font-size:12px;cursor:pointer;}
+  .addbtn{background:var(--accent);color:#0b1220;border:none;border-radius:7px;
+    padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer;}
+  .inline{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .itemrow{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 0;}
+</style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h1>🧩 품목 현지가격 탐색 — 5 에이전트 하네스</h1>
+      <div class="sub">품목 탭을 고르고 조건을 입력하면 ①~⑤ 에이전트가 차례로 일합니다.</div>
+    </div>
+    <button class="gear" onclick="openManage()">⚙ 품목·사이트 관리</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="nav" id="nav"></div>
+  <div class="stage" id="stage"></div>
+
+  <div class="modal" id="modal"><div class="modalbox" id="modalbox"></div></div>
+
+<script>
+const SCREENS=[
+  {n:0,ico:"📝",label:"입력",color:"var(--c0)"},
+  {n:1,ico:"🧮",label:"SpecAgent",color:"var(--c1)"},
+  {n:2,ico:"🧭",label:"QueryPlanner",color:"var(--c2)"},
+  {n:3,ico:"🔍",label:"Searcher",color:"var(--c3)"},
+  {n:4,ico:"✅",label:"Validator",color:"var(--c4)"},
+  {n:5,ico:"📊",label:"Reporter",color:"var(--c5)"},
+];
+let CONFIG=null, currentItem=null, DRAFT={}, current=0, runData=null, unlocked=false;
+
+const stage=document.getElementById("stage");
+const nav=document.getElementById("nav");
+const tabsEl=document.getElementById("tabs");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function api(path,body){
+  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return r.json();
+}
+function curItem(){ return CONFIG.items.find(i=>i.id===currentItem) || CONFIG.items[0]; }
+
+/* ===== 초기화 ===== */
+async function init(){
+  CONFIG=await (await fetch("/api/config")).json();
+  if(!CONFIG.items || !CONFIG.items.length){ CONFIG.items=[{id:"pallet",label:"팔레트",keyword:"pallet",materials:["wood","plastic"],long:1200,short:1000}]; }
+  selectItem(CONFIG.items[0].id, true);
+}
+
+function selectItem(id, keep){
+  currentItem=id; const it=curItem();
+  if(!keep || DRAFT.item!==id){
+    DRAFT.item=it.id; DRAFT.keyword=it.keyword;
+    DRAFT.material=it.materials[0]; DRAFT.long_mm=it.long; DRAFT.short_mm=it.short;
+  }
+  current=0; unlocked=false; runData=null;
+  renderTabs(); render();
+}
+
+function renderTabs(){
+  tabsEl.innerHTML="";
+  CONFIG.items.forEach(it=>{
+    const t=document.createElement("div");
+    t.className="tab"+(it.id===currentItem?" active":"");
+    t.textContent=it.label;
+    t.onclick=()=>selectItem(it.id);
+    tabsEl.appendChild(t);
+  });
+  const add=document.createElement("div");
+  add.className="tab add"; add.textContent="+ 품목추가";
+  add.onclick=()=>openManage("item");
+  tabsEl.appendChild(add);
+}
+
+/* ===== 네비 ===== */
+function buildNav(){
+  nav.innerHTML="";
+  const prev=document.createElement("button");
+  prev.className="arrow";prev.innerHTML="◀";prev.onclick=()=>go(current-1);
+  nav.appendChild(prev);
+  SCREENS.forEach(s=>{
+    const c=document.createElement("div");
+    const locked=s.n>0&&!unlocked;
+    c.className="chip"+(s.n===current?" active":"")+(locked?" locked":"")+(unlocked&&s.n>0&&s.n<current?" done":"");
+    c.style.setProperty("--ac",s.color);
+    c.innerHTML=`<span class="no">${s.n}</span><span class="ico">${s.ico}</span>${s.label}`;
+    c.onclick=()=>{ if(!locked) go(s.n); };
+    nav.appendChild(c);
+  });
+  const next=document.createElement("button");
+  next.className="arrow";next.innerHTML="▶";next.onclick=()=>go(current+1);
+  nav.appendChild(next);
+  prev.disabled=current<=0;
+  next.disabled=current>=(unlocked?5:0);
+}
+function go(n){ if(n<0)n=0; if(n>5)n=5; if(n>0&&!unlocked)return; current=n; render(); }
+
+/* ===== 렌더 ===== */
+function render(){
+  buildNav();
+  if(current===0){ stage.innerHTML=inputScreen(); bindForm(); return; }
+  stage.innerHTML=agentScreen(current);
+}
+
+function inputScreen(){
+  const it=curItem(); const d=DRAFT;
+  const matOpts=it.materials.map(m=>`<option value="${esc(m)}"${d.material===m?' selected':''}>${esc(m)}</option>`).join('');
+  const countries=Object.keys(CONFIG.sites||{});
+  return `
+  <div class="screen">
+    <div class="card" style="--ac:var(--c0)">
+      <div class="htitle"><div class="num">0</div>
+        <div><div class="t">📝 조회 조건 입력 — <span style="color:var(--accent)">${esc(it.label)}</span></div>
+        <div class="r">검색 키워드: "${esc(it.keyword)}" · 재료·국가·단가·사이즈 입력</div></div></div>
+      <div class="form">
+        <div class="field"><label>재료</label><select id="material">${matOpts}</select></div>
+        <div class="field"><label>국가</label>
+          <input id="country" list="countries" value="${esc(d.country||countries[0]||'China')}">
+          <datalist id="countries">${countries.map(c=>`<option>${esc(c)}</option>`).join('')}</datalist></div>
+        <div class="field"><label>목표 단가</label>
+          <div class="row2">
+            <input id="price" type="number" step="0.01" value="${d.target_price??10}">
+            <select id="currency">${['USD','CNY','EUR','KRW','VND','INR'].map(c=>`<option${(d.currency||'USD')===c?' selected':''}>${c}</option>`).join('')}</select>
+          </div></div>
+        <div class="field"><label>단가 톨러런스 (%)</label><input id="ptol" type="number" step="0.1" value="${d.price_tol_pct??15}"></div>
+        <div class="field"><label>장변 (mm)</label><input id="long" type="number" value="${d.long_mm??it.long}"></div>
+        <div class="field"><label>단변 (mm)</label><input id="short" type="number" value="${d.short_mm??it.short}"></div>
+        <div class="field"><label>사이즈 톨러런스 (%)</label><input id="stol" type="number" step="0.1" value="${d.size_tol_pct??5}"></div>
+        <div class="field"><label>검색 엔진(백엔드)</label>
+          <select id="backend" onchange="toggleKey()">
+            <option value="mock"${(d.backend||'mock')==='mock'?' selected':''}>mock (가짜 데이터·키 불필요)</option>
+            <option value="gemini"${d.backend==='gemini'?' selected':''}>Gemini (실제 웹검색)</option>
+            <option value="openai"${d.backend==='openai'?' selected':''}>GPT / OpenAI (실제 웹검색)</option>
+          </select></div>
+        <div class="field" id="keyfield" style="display:none">
+          <label>API 키 <span id="keyhint" class="hint"></span></label>
+          <input id="apikey" type="password" placeholder="여기에 키 붙여넣기" value="${esc(d.api_key||'')}"></div>
+        <div class="field full" id="modelfield" style="display:none">
+          <label>모델 (선택 — 비우면 기본값)</label>
+          <input id="model" value="${esc(d.model||'')}">
+          <span class="hint">키는 이 PC의 로컬 서버로만 전송되며 저장되지 않습니다.</span></div>
+        <div class="field full"><button class="runbtn" id="run">▶ 파이프라인 실행</button>
+          <span class="hint" id="status"></span></div>
+      </div>
+      <div id="errbox"></div>
+    </div>
+  </div>`;
+}
+
+function bindForm(){ document.getElementById("run").onclick=runPipeline; toggleKey(); }
+function toggleKey(){
+  const b=document.getElementById("backend").value, show=(b==="gemini"||b==="openai");
+  document.getElementById("keyfield").style.display=show?"flex":"none";
+  document.getElementById("modelfield").style.display=show?"flex":"none";
+  if(show){ const h=document.getElementById("keyhint"), m=document.getElementById("model");
+    if(b==="gemini"){h.textContent="(Google AI Studio 키)";m.placeholder="기본: gemini-2.5-flash";}
+    else{h.textContent="(OpenAI 키 sk-...)";m.placeholder="기본: gpt-4o";} }
+}
+
+async function runPipeline(){
+  const it=curItem();
+  const payload={
+    item:it.id, keyword:it.keyword,
+    material:document.getElementById("material").value,
+    country:document.getElementById("country").value,
+    target_price:document.getElementById("price").value,
+    currency:document.getElementById("currency").value,
+    price_tol_pct:document.getElementById("ptol").value,
+    long_mm:document.getElementById("long").value,
+    short_mm:document.getElementById("short").value,
+    size_tol_pct:document.getElementById("stol").value,
+    backend:document.getElementById("backend").value,
+    api_key:(document.getElementById("apikey")||{}).value||"",
+    model:(document.getElementById("model")||{}).value||"",
+  };
+  DRAFT={...DRAFT,...payload};
+  const btn=document.getElementById("run"),st=document.getElementById("status");
+  btn.disabled=true;st.textContent=" 실행 중…";document.getElementById("errbox").innerHTML="";
+  try{
+    const data=await api("/api/run",payload);
+    if(!data.ok){ document.getElementById("errbox").innerHTML=`<div class="err">⚠ 실행 오류: ${esc(data.error||'알 수 없는 오류')}</div>`; btn.disabled=false;st.textContent="";return; }
+    runData=data; unlocked=true; btn.disabled=false; st.textContent=" 완료! 화면 1로 이동.";
+    go(1);
+  }catch(e){ document.getElementById("errbox").innerHTML=`<div class="err">⚠ 네트워크 오류: ${esc(e)}</div>`; btn.disabled=false;st.textContent=""; }
+}
+
+/* ===== 에이전트 화면 ===== */
+function agentScreen(n){
+  const s=runData.steps[n-1], meta=SCREENS[n];
+  return `<div class="screen"><div class="card" style="--ac:${meta.color}">
+    <div class="htitle"><div class="num">${n}</div>
+      <div><div class="t">${meta.ico} ${esc(s.agent)}</div><div class="r">${esc(s.role)}</div></div></div>
+    <div class="think"><b>💭 사고:</b> ${esc(s.think)}</div>
+    <div class="io">
+      <div><h4>⬇ 입력 (받은 것)</h4><pre>${esc(JSON.stringify(s.input,null,2))}</pre></div>
+      <div><h4>⬆ 출력 (넘길 것)</h4>${renderOutput(s)}</div>
+    </div></div>
+    <div class="pager">
+      <button onclick="go(${n-1})">◀ 이전 (${n-1})</button>
+      <button onclick="go(${n+1})" ${n>=5?'disabled':''}>다음 (${n+1}) ▶</button>
+    </div></div>`;
+}
+function renderOutput(s){
+  if(s.kind==="listings")return listingsTable(s.output);
+  if(s.kind==="judged")return judgedTable(s.output);
+  if(s.kind==="report")return reportView(s.output);
+  if(s.kind==="plan")return planView(s.output);
+  if(s.kind==="spec")return kvView(s.output);
+  return `<pre>${esc(JSON.stringify(s.output,null,2))}</pre>`;
+}
+function kvView(o){return `<div class="kv">`+Object.entries(o).map(([k,v])=>`<span class="k">${esc(k)}</span><span>${esc(Array.isArray(v)?v.join(', '):v)}</span>`).join('')+`</div>`;}
+function planView(o){
+  const links=(o.search_links||[]).map(l=>`<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.site)} 에서 검색 ↗</a></li>`).join('');
+  return `<div class="kv"><span class="k">queries</span><span>${(o.queries||[]).map(esc).join('<br>')}</span></div>
+    <h4 style="margin:14px 0 6px">🔗 실제 가격 조회 링크 (클릭)</h4>
+    <ul style="margin:0;padding-left:18px;line-height:1.9">${links||'<li>(없음 — 사이트 관리에서 추가하세요)</li>'}</ul>`;
+}
+function listingsTable(arr){
+  if(!arr.length)return `<pre>(후보 없음)</pre>`;
+  return `<table><thead><tr><th>상품</th><th>단가</th><th>사이즈</th><th>출처</th></tr></thead><tbody>`+
+    arr.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.price)} ${esc(x.currency)}</td><td>${x.long_mm}×${x.short_mm}</td><td>${esc(x.source_site)}</td></tr>`).join('')+`</tbody></table>`;
+}
+function judgedTable(arr){
+  return `<table><thead><tr><th>판정</th><th>상품</th><th>사유</th></tr></thead><tbody>`+
+    arr.map(j=>`<tr><td><span class="badge ${j.accepted?'ok':'no'}">${j.accepted?'통과':'탈락'}</span></td>
+      <td>${esc(j.listing.name)}<br><span style="color:var(--muted);font-size:11.5px">${esc(j.listing.price)} ${esc(j.listing.currency)} · ${j.listing.long_mm}×${j.listing.short_mm}</span></td>
+      <td class="reasons">${j.accepted?'<span style="color:var(--ok)">—</span>':esc(j.reasons.join(', '))}</td></tr>`).join('')+`</tbody></table>`;
+}
+function reportView(o){
+  const rows=(o.accepted||[]).map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}</td><td>${esc(x.price)} ${esc(x.currency)}</td><td>${x.long_mm}×${x.short_mm}</td><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.source_site)} ↗</a></td></tr>`).join('');
+  const table=(o.accepted&&o.accepted.length)?`<table><thead><tr><th>#</th><th>상품</th><th>단가</th><th>사이즈</th><th>출처(링크)</th></tr></thead><tbody>${rows}</tbody></table>`:`<pre>조건을 만족하는 매물이 없습니다. 톨러런스를 넓혀보세요.</pre>`;
+  return `<div>${table}</div><details style="margin-top:10px"><summary style="cursor:pointer;color:var(--muted)">원문 보고서 텍스트</summary><pre>${esc(o.report)}</pre></details>`;
+}
+
+/* ===== 관리 모달 ===== */
+function openManage(){ renderManage(); document.getElementById("modal").classList.add("show"); }
+function closeManage(){ document.getElementById("modal").classList.remove("show"); }
+
+function renderManage(){
+  const countries=Object.keys(CONFIG.sites||{});
+  const box=document.getElementById("modalbox");
+  box.innerHTML=`
+    <div class="mhead"><h2>⚙ 품목·사이트 관리</h2><button class="x" onclick="closeManage()">✕</button></div>
+
+    <div class="msec">
+      <h3>🗂 품목 탭</h3>
+      <div id="itemlist">${CONFIG.items.map(it=>`
+        <div class="itemrow"><b>${esc(it.label)}</b>
+          <span class="tag" style="color:var(--muted)">(${esc(it.id)} · "${esc(it.keyword)}" · ${it.materials.join('/')})</span>
+          <button class="delbtn" onclick="delItem('${esc(it.id)}')">삭제</button></div>`).join('')}</div>
+      <div class="inline" style="margin-top:8px">
+        <input class="mini" id="ni-label" placeholder="이름(예: 비닐백)" style="width:120px">
+        <input class="mini" id="ni-id" placeholder="id(예: vinylbag)" style="width:110px">
+        <input class="mini" id="ni-kw" placeholder="검색어(영문, poly bag)" style="width:150px">
+        <input class="mini" id="ni-mat" placeholder="재료들(쉼표: LDPE,HDPE)" style="width:160px">
+        <input class="mini" id="ni-long" type="number" placeholder="장변" style="width:80px">
+        <input class="mini" id="ni-short" type="number" placeholder="단변" style="width:80px">
+        <button class="addbtn" onclick="addItem()">품목 추가</button>
+      </div>
+    </div>
+
+    <div class="msec">
+      <h3>🌐 국가별 검색 사이트</h3>
+      <div class="inline" style="margin-bottom:10px">
+        <label class="hint">국가</label>
+        <select class="mini" id="m-country" onchange="renderSiteList()">
+          ${countries.map(c=>`<option>${esc(c)}</option>`).join('')}
+        </select>
+        <input class="mini" id="m-newcountry" placeholder="새 국가 추가(예: Indonesia)" style="width:170px">
+        <button class="addbtn" onclick="addCountry()">국가 추가</button>
+      </div>
+      <div class="sitelist" id="sitelist"></div>
+      <div class="inline">
+        <input class="mini" id="m-site" placeholder="사이트 도메인(예: 1688.com)" style="width:200px">
+        <input class="mini" id="m-tmpl" placeholder="검색URL(선택, {q} 포함)" style="flex:1;min-width:200px">
+        <button class="addbtn" onclick="addSite()">사이트 추가</button>
+      </div>
+      <div class="hint" style="margin-top:8px">검색URL을 비우면 알려진 사이트는 자동 매핑, 모르는 사이트는 Google 사이트검색으로 연결됩니다.</div>
+    </div>`;
+  renderSiteList();
+}
+
+function renderSiteList(){
+  const c=document.getElementById("m-country").value;
+  const arr=(CONFIG.sites[c]||[]);
+  document.getElementById("sitelist").innerHTML = arr.length? arr.map(s=>`
+    <div class="siterow"><span class="dom">${esc(s.site)}</span>
+      ${s.tmpl?`<span class="tag">맞춤 URL</span>`:`<span class="tag">기본/구글검색</span>`}
+      <button class="delbtn" onclick="delSite('${esc(c)}','${esc(s.site)}')">삭제</button></div>`).join('')
+    : `<div class="hint">등록된 사이트가 없습니다. 아래에서 추가하세요.</div>`;
+}
+
+async function addSite(){
+  const country=document.getElementById("m-country").value;
+  const site=document.getElementById("m-site").value;
+  const tmpl=document.getElementById("m-tmpl").value;
+  if(!site){alert("사이트 도메인을 입력하세요.");return;}
+  const r=await api("/api/sites",{action:"add",country,site,tmpl});
+  if(!r.ok){alert(r.error);return;}
+  CONFIG=r.config; renderManage();
+}
+async function delSite(country,site){
+  const r=await api("/api/sites",{action:"delete",country,site});
+  if(r.ok){CONFIG=r.config; renderManage();}
+}
+async function addCountry(){
+  const name=document.getElementById("m-newcountry").value.trim();
+  if(!name){alert("국가명을 입력하세요.");return;}
+  // 국가는 사이트가 하나 생길 때 만들어진다 → alibaba.com 기본 추가
+  const r=await api("/api/sites",{action:"add",country:name,site:"alibaba.com"});
+  if(!r.ok){alert(r.error);return;}
+  CONFIG=r.config; renderManage(); renderTabs();
+  document.getElementById("m-country").value=name; renderSiteList();
+}
+async function addItem(){
+  const item={
+    label:document.getElementById("ni-label").value,
+    id:document.getElementById("ni-id").value,
+    keyword:document.getElementById("ni-kw").value,
+    materials:document.getElementById("ni-mat").value.split(",").map(s=>s.trim()).filter(Boolean),
+    long:document.getElementById("ni-long").value,
+    short:document.getElementById("ni-short").value,
+  };
+  const r=await api("/api/items",{action:"add",item});
+  if(!r.ok){alert(r.error);return;}
+  CONFIG=r.config; renderTabs(); renderManage();
+}
+async function delItem(id){
+  if(CONFIG.items.length<=1){alert("최소 1개 품목은 있어야 합니다.");return;}
+  const r=await api("/api/items",{action:"delete",id});
+  if(r.ok){ CONFIG=r.config; if(currentItem===id) selectItem(CONFIG.items[0].id,true); renderTabs(); renderManage(); }
+}
+
+init();
+</script>
+</body>
+</html>
